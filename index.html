@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merry Christmas: make a video wish</title>
+<style>
+  @font-face { font-family: "Great Vibes"; src: url(/fonts/great-vibes-latin-400-normal.woff2) format("woff2"); font-display: swap; }
+  @font-face { font-family: Jost; font-weight: 300; src: url(/fonts/jost-latin-300-normal.woff2) format("woff2"); font-display: swap; }
+  @font-face { font-family: Jost; font-weight: 400; src: url(/fonts/jost-latin-400-normal.woff2) format("woff2"); font-display: swap; }
+  :root { --ink: #f3f6ff; --mist: #b4c0da; --night: #03060c; --moon: #f0d9b8; --berry: #a92536; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--night); color: var(--ink); font: 300 1rem/1.5 Jost, sans-serif; accent-color: var(--moon); }
+  ::selection { background: var(--berry); color: var(--ink); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #scene { z-index: 0; }
+  #confetti { z-index: 3; }
+  main { position: relative; z-index: 1; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column;
+         align-items: center; text-align: center; padding: clamp(20px, 5vh, 56px) 16px 32px; }
+  h1 { margin: 0; font-weight: 400; text-shadow: 0 2px 18px #000b; text-wrap: balance; max-width: 100%; overflow-wrap: anywhere; }
+  h1 small { display: block; font: 300 clamp(.75rem, 1.6vw, 1rem)/1 Jost, sans-serif; letter-spacing: .35em; text-transform: uppercase; margin-bottom: 14px; }
+  h1 span { white-space: pre-line; display: block; font: 400 clamp(3rem, 9vw, 6rem)/1.15 "Great Vibes", cursive; }
+  .dock { margin-top: auto; width: min(560px, 100%); }
+  label { display: block; margin-bottom: 10px; color: var(--mist); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  input, button, .button { font: 400 1.05rem Jost, sans-serif; min-height: 50px; border-radius: 999px; padding: 12px 24px; }
+  input { flex: 1 1 220px; min-width: 0; background: #0d1526; color: var(--ink); border: 1px solid #6f7d9c; caret-color: var(--moon); }
+  button, .button { background: var(--berry); color: #fff; border: 1px solid transparent; cursor: pointer; text-decoration: none;
+                    display: inline-flex; align-items: center; justify-content: center; transition: background .2s, transform .2s cubic-bezier(.16,1,.3,1); }
+  button:hover, .button:hover { background: #c22d41; transform: translateY(-2px); }
+  .quiet { background: transparent; border-color: #6f7d9c; }
+  .quiet:hover { background: #18233b; }
+  :focus-visible { outline: 2px solid var(--moon); outline-offset: 3px; }
+  .note { margin: 12px 0 0; color: var(--mist); font-size: .9rem; min-height: 1.4em; }
+  .error { color: #ffb4bd; }
+  #percent { font: 400 3rem/1 Jost, sans-serif; font-variant-numeric: tabular-nums; margin: 0 0 8px; }
+  .track { height: 4px; border-radius: 4px; background: #26314a; overflow: hidden; }
+  #bar { height: 100%; background: var(--moon); transform-origin: left; transform: scaleX(0); transition: transform .6s cubic-bezier(.16,1,.3,1); }
+  #stage { margin: 14px 0 0; }
+  #working.loading .track { background: linear-gradient(90deg, #26314a 35%, var(--moon), #26314a 65%) 0 0 / 300% 100%; animation: load 1.2s linear infinite; }
+  @keyframes load { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  body.done h1 span { font-size: clamp(2.4rem, 5vw, 3.6rem); }
+  body.done video { height: min(58svh, 640px); }
+  #result { display: flex; flex-direction: column; align-items: center; gap: 18px; margin-top: 18px;
+            animation: rise .8s cubic-bezier(.16,1,.3,1); }
+  @keyframes rise { from { opacity: 0; transform: translateY(32px) scale(.96); } }
+  video { display: block; height: min(64svh, 640px); max-width: 100%; aspect-ratio: 9 / 16; background: #000;
+          border-radius: 16px; box-shadow: 0 24px 60px #000c; }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<canvas id="confetti" aria-hidden="true"></canvas>
+<main>
+  <h1 tabindex="-1" id="title"><small id="over">We wish you a</small><span id="greet">Merry Christmas</span></h1>
+
+  <form id="form" class="dock">
+    <label for="name">Who is this wish for?</label>
+    <div class="row">
+      <input id="name" maxlength="20" autocomplete="off" placeholder="Type their name" required>
+      <button>Make their video</button>
+    </div>
+    <p class="note" id="note" role="alert">A 22-second video with music, ready to download.</p>
+  </form>
+
+  <section id="working" class="dock" hidden>
+    <p id="percent">0%</p>
+    <div class="track" role="progressbar" id="meter" aria-label="Making the video" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div>
+    <p id="stage" role="status">Loading…</p>
+  </section>
+
+  <section id="result" hidden>
+    <video id="video" controls playsinline></video>
+    <div class="row">
+      <a class="button" id="save">Download video</a>
+      <button type="button" class="quiet" id="again">Make another</button>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scene = $('scene'), sc = scene.getContext('2d');
+const party = $('confetti'), pc = party.getContext('2d');
+const back = document.createElement('canvas');
+let W, H, progress = null, pieces = [], seed;
+const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const flakes = Array.from({length: 170}, () => [Math.random(), Math.random(), Math.random() * 1.8 + .4, Math.random() * 6]);
+
+function disc(c, x, y, r, fill) { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+
+function paintBack() {
+  seed = 25;
+  const c = back.getContext('2d');
+  back.width = W; back.height = H;
+  let g = c.createLinearGradient(0, 0, 0, H * .75);
+  g.addColorStop(0, '#050914'); g.addColorStop(1, '#1d2b44');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 160; i++) disc(c, rand() * W, rand() * H * .6, rand() * 1.1, '#cfd9f0');
+  const mx = W / 2, my = H * .46, R = Math.min(W * .24, H * .21);
+  g = c.createRadialGradient(mx, my, R * .9, mx, my, R * 1.6);
+  g.addColorStop(0, '#f0d9b855'); g.addColorStop(1, '#f0d9b800');
+  disc(c, mx, my, R * 1.6, g);
+  g = c.createRadialGradient(mx - R * .3, my - R * .3, R * .2, mx, my, R);
+  g.addColorStop(0, '#fff3df'); g.addColorStop(1, '#c4a98a');
+  disc(c, mx, my, R, g);
+  c.save(); c.beginPath(); c.arc(mx, my, R, 0, 7); c.clip();
+  for (let i = 0; i < 260; i++) {
+    const big = i < 14;
+    disc(c, mx + (rand() * 2 - 1) * R, my + (rand() * 2 - 1) * R, R * (big ? .08 + rand() * .16 : rand() * .035),
+         big ? '#8f735a2e' : '#8266502e');
+  }
+  c.restore();
+  for (const [cx, cy, size] of [[.13, .4, 1], [.95, .04, .8]]) {
+    for (let i = 0; i < 90; i++) {
+      const x = cx * W + (rand() - .5) * R * 3.4 * size, y = cy * H + (rand() - .5) * R * .8 * size, r = R * (.12 + rand() * .3) * size;
+      g = c.createRadialGradient(x, y - r * .3, 0, x, y, r);
+      g.addColorStop(0, '#c9d2e238'); g.addColorStop(1, '#8c9ab300');
+      disc(c, x, y, r, g);
+    }
+  }
+  const ridge = [];
+  for (let x = -40, i = 0; x < W + 80; x += 55 + rand() * 45, i++) ridge.push([x, H * (i % 2 ? .66 : .53) + rand() * H * .06]);
+  const trace = () => { c.beginPath(); c.moveTo(-40, H); ridge.forEach(p => c.lineTo(...p)); c.lineTo(W + 80, H); c.closePath(); };
+  g = c.createLinearGradient(0, H * .53, 0, H * .72);
+  g.addColorStop(0, '#54708f'); g.addColorStop(1, '#152438');
+  trace(); c.fillStyle = g; c.fill();
+  c.save(); trace(); c.clip();
+  ridge.forEach(([x, y], i) => {
+    if (i % 2) return;
+    c.fillStyle = '#dce8f7cc'; c.beginPath(); c.moveTo(x, y);
+    for (const [dx, dy] of [[55, 62], [26, 40], [12, 78], [-6, 38], [-30, 60], [-52, 52]]) c.lineTo(x + dx, y + dy);
+    c.fill();
+  });
+  c.restore();
+  c.fillStyle = '#04080f'; c.fillRect(0, H * .72, W, H);
+  for (let x = 0; x < W + 30; x += 14 + rand() * 24) {
+    const h = H * (.05 + rand() * .11), base = H * .735 + rand() * H * .03;
+    for (let k = 0; k < 7; k++) {
+      const top = base - h + k * h * .12, half = h * (.05 + k * .032);
+      c.beginPath(); c.moveTo(x, top); c.lineTo(x + half, top + h * .24); c.lineTo(x - half, top + h * .24); c.fill();
+    }
+  }
+}
+
+// Santa is graded once to match the moonlit night: cooler, a touch dimmer, rimmed with moon glow.
+const santa = new Image();
+let graded = null;
+santa.onload = () => {
+  graded = document.createElement('canvas');
+  graded.width = santa.width + 60; graded.height = santa.height + 60;
+  const g = graded.getContext('2d');
+  g.filter = 'brightness(.92) saturate(.9) drop-shadow(0 0 14px rgba(240,217,184,.55))';
+  g.drawImage(santa, 30, 30);
+  g.filter = 'none'; g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = 'rgba(40,70,130,.14)'; g.fillRect(0, 0, graded.width, graded.height);
+  if (calm) frame(0);
+};
+santa.src = '/assets/santa.png';
+
+function sleigh(x, y, width, t) {
+  if (!graded) return;
+  const w = width, h = w * graded.height / graded.width;
+  sc.save(); sc.translate(x, y); sc.rotate(-.045 + Math.sin(t * .9) * .018);
+  sc.drawImage(graded, -w / 2, -h / 2, w, h);
+  sc.restore();
+}
+
+function frame(ms) {
+  const t = calm ? 0 : ms / 1000;
+  sc.drawImage(back, 0, 0);
+  const width = Math.max(270, Math.min(660, Math.min(W * .24, H * .21) * 3));
+  // While a video is being made, the sleigh's flight is the progress.
+  const x = progress === null ? W / 2 + Math.sin(t * .25) * 36 : -width / 2 + progress * (W + width * .15);
+  sleigh(x, H * .43 + Math.sin(t * 1.3) * 7, width, t);
+  for (const [fx, fy, r, phase] of flakes) disc(sc, (fx * W + Math.sin(t + phase) * 14 + W) % W, (fy * H + t * r * 18) % H, r, '#eef3ffb0');
+  pc.clearRect(0, 0, W, H);
+  for (const p of pieces) {
+    p.vy = Math.min(p.vy + .22, 3.2); p.vx *= .98; p.x += p.vx + Math.sin(t * 3 + p.spin) * .8; p.y += p.vy; p.spin += p.turn;
+    pc.save(); pc.translate(p.x, p.y); pc.rotate(Math.sin(p.spin) * .6); pc.fillStyle = p.color;
+    if (p.word) { pc.font = `${p.size}px "Great Vibes"`; pc.textAlign = 'center'; pc.fillText(p.word, 0, 0); }
+    else pc.fillRect(-4, -6, 8, 12 * Math.abs(Math.cos(p.spin)) + 2);
+    pc.restore();
+  }
+  pieces = pieces.filter(p => p.y < H + 60);
+  if (!calm) requestAnimationFrame(frame);
+}
+
+function confetti(name) {
+  if (calm) return;
+  const colors = ['#ffd666', '#ff8fb8', '#ff5a68', '#7fe0a0', '#8cc8ff', '#f3f6ff'];
+  const words = [name, name, ...[...name].filter(ch => ch !== ' ')];
+  pieces = Array.from({length: 240}, (_, i) => {
+    const side = i % 2, isName = i % 6 === 0;
+    return {x: side ? W + 10 : -10, y: H * .75, vx: (side ? -1 : 1) * (2 + Math.random() * W / 70),
+            vy: -(6 + Math.random() * H / 45), spin: Math.random() * 6, turn: .03 + Math.random() * .12,
+            color: colors[i % colors.length], size: 24 + Math.random() * 18,
+            word: isName ? words[(i / 6) % words.length] : ''};
+  });
+}
+
+function resize() {
+  W = scene.width = party.width = innerWidth; H = scene.height = party.height = innerHeight;
+  paintBack();
+  if (calm) frame(0);
+}
+addEventListener('resize', resize);
+resize();
+if (!calm) requestAnimationFrame(frame);
+
+function show(view) {
+  for (const id of ['form', 'working', 'result']) $(id).hidden = id !== view;
+  document.body.classList.toggle('done', view === 'result');
+  if (calm) frame(0);
+}
+
+function setProgress(value) {
+  const percent = Math.round(value * 100);
+  progress = value;
+  $('percent').textContent = percent + '%';
+  $('bar').style.transform = `scaleX(${value})`;
+  $('meter').setAttribute('aria-valuenow', percent);
+  if (calm) frame(0);
+}
+
+$('form').onsubmit = async event => {
+  event.preventDefault();
+  const name = $('name').value.trim();
+  $('note').className = 'note';
+  show('working'); setProgress(0);
+  $('working').classList.add('loading');
+  $('stage').textContent = 'Loading…';
+  // The server answers only when the video is finished, so progress here is an estimate.
+  const began = Date.now();
+  const ticker = setInterval(() => {
+    const value = .95 * (1 - Math.exp(-(Date.now() - began) / 20000));
+    $('working').classList.remove('loading');
+    setProgress(value);
+    const stage = value < .33 ? 'Building the tree and kitten, pixel by pixel' : value < .55 ? `Writing ${name}’s name`
+                : value < .9 ? 'Adding snow, hearts and music' : 'Still working, hang on';
+    if ($('stage').textContent !== stage) $('stage').textContent = stage;
+  }, 600);
+  try {
+    const response = await fetch('/api/video?name=' + encodeURIComponent(name));
+    if (!response.ok) {
+      const reply = await response.json().catch(() => ({}));
+      throw new Error(reply.message || `The server could not make the video (error ${response.status}).`);
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const video = $('video');
+    video.src = url;
+    // Show a finished scene as the cover, then start from the beginning on first play.
+    video.onloadedmetadata = () => { video.currentTime = 15; };
+    video.addEventListener('play', () => { video.currentTime = 0; }, {once: true});
+    $('save').href = url;
+    $('save').download = 'Merry_Christmas_' + name.replace(/[^\p{L}\p{N}]+/gu, '_') + '.mp4';
+    $('over').textContent = 'Your wish is ready';
+    $('greet').textContent = `Merry Christmas,\n${name}!`;
+    clearInterval(ticker);
+    progress = null;
+    show('result');
+    $('title').focus({preventScroll: true});
+    await document.fonts.load('32px "Great Vibes"');
+    confetti(name);
+  } catch (error) {
+    clearInterval(ticker);
+    progress = null;
+    show('form');
+    $('note').className = 'note error';
+    $('note').textContent = error instanceof TypeError ? 'Could not reach the server. Check your connection, then retry.' : error.message;
+  }
+};
+
+$('again').onclick = () => {
+  $('video').pause(); URL.revokeObjectURL($('save').href);
+  pieces = []; $('name').value = '';
+  $('over').textContent = 'We wish you a'; $('greet').textContent = 'Merry Christmas';
+  show('form'); $('name').focus();
+};
+</script>
+</body>
+</html>
